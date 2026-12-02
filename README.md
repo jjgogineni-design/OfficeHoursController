@@ -1,18 +1,22 @@
-# Next Up: Deliverable 4, Second Prototype + Tests
+# Next Up: Final Build (Deliverable 5)
 
-CS 2114, Fall 2026, Project 3. Team: Vishnu, Luke, Jai, Gavin.
+CS 2114, Fall 2026, Project 3: Designing for Change. Team: Vishnu, Luke, Jai, Gavin.
 
-Next Up is a console office-hours queue. Students `join`, anyone can see the `line`, a student can `leave` the line, and the TA enters TA mode with a PIN to `peek`, call the `next` student, or remove a student by name with `leave`. The change feature for this deliverable is `leave`, the one we named in our Deliverable 3 Next Steps.
+Next Up is a console office-hours line. Students `join` either the quick-question line or the regular line, anyone can see the `line`, and a student can `leave` with their name and the leave code they got when they joined. The TA enters TA mode with a PIN to `peek`, call the `next` student, remove a no-show by name, or `move` a "quick" question that turned out to be long into the regular line.
+
+- MVP: join, line, TA mode, peek, next, quit.
+- Change feature (D4): `leave`.
+- Stretch goal (D5): the quick-question line, with alternating calls and the TA `move` command.
 
 ## Build and run
 
-You need JDK 17+ and JUnit 5. The test suite has 97 tests (LinkedQueueTest 26, OfficeHoursTest 38, ConsoleViewTest 10, OfficeHoursControllerTest 23), and all of them pass.
+You need JDK 17+ and JUnit 5. The test suite has 137 tests (LinkedQueueTest 26, OfficeHoursTest 60, ConsoleViewTest 12, OfficeHoursControllerTest 39), and all of them pass.
 
 ### In Eclipse (the course setup)
 
 Import the project with File → Import → Existing Projects into Workspace. The included `.classpath` sets `src/main/java` and `src/test/java` as source folders and adds JUnit 5.
 
-- Run the program: right-click `src/main/java/nextup/controller/ProjectRunner.java` → Run As → Java Application, then type commands in the Console tab (start with `help`). The TA PIN is 2114. Eclipse's console has no `System.console()`, so the PIN is echoed there.
+- Run the program: right-click `src/main/java/nextup/controller/ProjectRunner.java` → Run As → Java Application, then type commands in the Console tab. The program opens with a short explanation and the command list. The TA PIN is 2114. Eclipse's console has no `System.console()`, so the PIN is echoed there.
 - Run the tests: right-click `src/test/java` → Run As → JUnit Test.
 
 ### From a terminal (macOS, Linux, or Git Bash)
@@ -34,51 +38,90 @@ javac -d out -cp junit-platform-console-standalone-1.10.2.jar $(find src -name '
 java -jar junit-platform-console-standalone-1.10.2.jar --class-path out --scan-classpath
 ```
 
-The model tests (`LinkedQueueTest`, `OfficeHoursTest`) build `LinkedQueue` and `OfficeHours` directly. They use no view, no `Scanner`, and no `System.in`.
+The model tests (`LinkedQueueTest`, `OfficeHoursTest`) build `LinkedQueue` and `OfficeHours` directly. They use no view, no `Scanner`, and no `System.in`. Tests pass `Clock.fixed(...)` so join times are exact, and `CountingRandom` so leave codes come out 1111, 2222, 3333 in join order.
 
-## What is in this prototype
+## How the code is organized
 
 | Layer | Files |
 |---|---|
-| Model (`nextup.model`) | `LinkedQueue`, `Ticket`, `OfficeHours`, `EmptyQueueException`, `AlreadyInLineException` |
+| Model (`nextup.model`) | `LinkedQueue`, `Ticket`, `JoinReceipt`, `OfficeHours`, `EmptyQueueException`, `AlreadyInLineException` |
 | View (`nextup.view`) | `OfficeHoursView` (interface), `ConsoleView` |
 | Controller (`nextup.controller`) | `OfficeHoursController`, `ProjectRunner` |
 
-Every command goes through `OfficeHoursController.handleCommand`, which calls one model method and passes the result (or the caught exception's message) to one view method. `ConsoleView` has two fields, a `Scanner` and a `PrintStream`. It keeps no copy of the line, the mode, or anything else from the model. It prints whatever `Ticket[]`, `Ticket`, `int`, or `String` the controller hands it.
+Nothing in `nextup.model` imports the view or the controller. The view imports one model class, `Ticket`. Only the controller imports from both. Every command goes through `OfficeHoursController.handleCommand`, which calls the model and passes the result (or the caught exception's message) to one view method. `ConsoleView` has two fields, a `Scanner` and a `PrintStream`, and keeps no copy of the lines or the mode.
 
-### The change feature: `leave`
+`OfficeHours` holds two `LinkedQueue<Ticket>` fields, `quickLine` and `regularLine`, and is the only class with a reference to either. Every rule lives there: input cleaning, duplicate names, the 50-student cap, TA permissions, leave codes, and the order the TA calls students in.
 
-`leave` does different things depending on the mode.
+## Features
 
-In student mode it asks for nothing. The console can't tell who is typing, so "you" means the student from the most recent successful join at this keyboard. That ticket comes out of the line, and everyone behind it moves up one spot.
+### MVP
+
+| Command | Who | What it does |
+|---|---|---|
+| `join` | Anyone | Asks for a name, a topic, and whether it's a quick question. Prints your position in that line and your leave code. |
+| `line` | Anyone | Shows both lines as numbered lists. |
+| `ta` | TA | Asks for the PIN. The prompt changes to `[TA] >` while TA mode is on. |
+| `peek` | TA | Shows who `next` would call, without removing them. |
+| `next` | TA | Calls the next student. Quick questions are tagged `[quick question]`. |
+| `student` | TA | Leaves TA mode. |
+| `help` | Anyone | Lists the commands. TA commands only appear in TA mode. |
+| `quit` | Anyone | Ends the session. |
+
+### Change feature (D4): `leave`
+
+A student can leave from anywhere in either line. The console can't tell who is typing, so each student proves the spot is theirs with the 4-digit leave code they got from `join`. A name that isn't in line is turned away before the code prompt.
 
 ```
-> join
-Name (or cancel): Ben
-Topic (or cancel): lists
-You're #2 in line.
 > leave
+Your name (or cancel): asdf
+That name doesn't match anyone in line.
+> leave
+Your name (or cancel): Ben
+Leave code (or cancel): 3159
 Ben, you left the line.
 ```
 
-In TA mode it asks for a name and removes that student from anywhere in the line, which is how the TA clears a no-show. `cancel` at the name prompt backs out.
+In TA mode, `leave` asks only for a name and removes that student, which is how the TA clears a no-show.
+
+The D4 version of student `leave` asked for nothing and removed whoever joined most recently at the keyboard. That broke as soon as a second student joined: with A, B, and C in line, B couldn't leave at all. D5 replaced it with the leave code. Details are under "Changes since D4" below.
+
+### Stretch goal (D5): the quick-question line
+
+`join` now asks `Quick question? (y/n, or cancel)`. Quick questions and regular questions wait in separate lines.
 
 ```
-[TA] > leave
-Name to remove (or cancel): ann
-Removed Ann from the line.
+> line
+Quick questions:
+1. Ben (is the autograder down?)
+Regular questions:
+1. Ann (recursion bug)
+2. Cy (linked list NPE)
 ```
 
-Model changes:
+- When both lines have students, the TA's calls alternate: quick, regular, quick, regular. When only one line has students, `next` calls from that one. A stream of quick questions can't starve the regular line, and a long regular line can't bury a quick question.
+- `peek` always shows exactly who `next` will call.
+- The duplicate-name check and the 50-student cap cover both lines together.
+- `leave` and the TA's remove-by-name work in either line.
+- `move` (TA only) sends a quick question that turned out to be long to the back of the regular line. The student keeps their topic, join time, and leave code.
 
-- `LinkedQueue.remove(T entry)` returns `boolean`. It walks from `head` with a `previous` pointer and unlinks the first node whose data equals `entry`. It handles the head, a middle node, the tail (moving `tail` back to `previous`), and the only node (both pointers become `null`). `remove(null)` throws `IllegalArgumentException`, matching `enqueue(null)`.
-- `OfficeHours` has a new field, `lastJoined`, which `join` sets after each successful join.
-- `OfficeHours.leave()` removes the `lastJoined` ticket and returns it. If nobody has joined here, or that student already left, was called, or was removed by the TA, it throws `IllegalStateException("You're not in line.")`.
-- `OfficeHours.removeStudent(String name)` is TA only and returns the removed ticket. It runs `cleanName`, finds the student with `getPosition`, takes that exact `Ticket` object out of `getLine()`, and passes it to `line.remove`. In student mode it throws `IllegalStateException("Only the TA can remove a student by name.")`. A name that isn't in line throws `IllegalArgumentException("That student isn't in line.")`.
+```
+[TA] > move
+Name to move (or cancel): Ben
+Moved Ben to the regular line, now #3.
+```
+
+The y/n answer is parsed in the controller, since typed answers only exist in the console (a GUI would use a checkbox). The alternation rule lives in the model, so any future view gets the same call order.
+
+### Stretch goals status
+
+- Done: leave the line (became the D4 change feature).
+- Done: the quick-question line, with alternating calls and `move`.
+- Not built: the wait-time estimate. We built the quick-question line instead.
+- Not built: the GUI. The design still allows it: a GUI would replace `ConsoleView` and `OfficeHoursController` and leave the model alone.
 
 ## Bad input
 
-Every bad-input case from our scope doc and every new one that `leave` introduces is handled without a crash, and each has at least one test.
+Every bad-input case is handled without a crash, and each has at least one test.
 
 | Bad input | Handled in | Test(s) |
 |---|---|---|
@@ -86,127 +129,65 @@ Every bad-input case from our scope doc and every new one that `leave` introduce
 | Typo'd command (`nxt`) | `handleCommand` | `OfficeHoursControllerTest.messyCommandsAndTypos` |
 | Extra spaces or caps (`  NEXT `) | `handleCommand` | `OfficeHoursControllerTest.capsAndSpacesAroundNextStillWork`, `messyCommandsAndTypos` |
 | `next` on an empty line | `OfficeHours.callNext` | `OfficeHoursTest.callNextEmptyAndStudentModeThrow`; `OfficeHoursControllerTest.nextOnEmptyLineDoesNotCrash` |
-| Same student joins twice (`Vishnu` / `vishnu`) | `OfficeHours.join` | `OfficeHoursTest.joinRejectsDuplicateWithExistingPosition`; `OfficeHoursControllerTest.duplicateJoinShowsExistingPosition` |
+| Same student joins twice (`Vishnu` / `vishnu`), in either line | `OfficeHours.join` | `OfficeHoursTest.joinRejectsDuplicateWithExistingPosition`, `duplicateCheckSpansBothLinesAndReportsTheLineYouAreIn`; `OfficeHoursControllerTest.duplicateJoinShowsExistingPosition`, `duplicateAcrossLinesNamesTheLineYouAreIn` |
 | Student types `next` or `peek` to skip ahead | `OfficeHours.callNext` / `peekNext` | `OfficeHoursTest.callNextEmptyAndStudentModeThrow`, `peekNextStudentModeAndEmptyThrow`; `OfficeHoursControllerTest.studentCannotSkipAhead` |
 | 10,000-character name or topic | `cleanName` / `cleanTopic` | `OfficeHoursControllerTest.tenThousandCharacterNameAndTopicAreRejected` |
-| Control characters in a name | `cleanName` | `OfficeHoursTest.cleanNameRejectsBlankLongAndBadCharacters` |
-| Control characters in a topic | `cleanTopic` | `OfficeHoursTest.cleanTopicTrimsAndAllowsPunctuation` |
-| Spam joins (51st student) | `OfficeHours.join` | `OfficeHoursTest.fullLineRejectsNewStudentButTellsExistingTheirSpot` |
+| Control characters in a name or topic | `cleanName` / `cleanTopic` | `OfficeHoursTest.cleanNameRejectsBlankLongAndBadCharacters`, `cleanTopicTrimsAndAllowsPunctuation` |
+| Spam joins (51st student across both lines) | `OfficeHours.join` | `OfficeHoursTest.fullLineRejectsNewStudentButTellsExistingTheirSpot`, `fiftyCapCountsBothLinesTogether` |
 | Wrong TA PIN | `OfficeHours.enterTaMode` | `OfficeHoursTest.enterTaModeChecksPin`; `OfficeHoursControllerTest.wrongPinStaysStudentAndPromptShowsTaTag` |
-| `null` passed to `enqueue` | `LinkedQueue.enqueue` | `LinkedQueueTest.enqueueNullThrowsAndLeavesQueueUnchanged` |
-| End of input (Ctrl+D) | `OfficeHoursController.run` | `OfficeHoursControllerTest.endOfInputIsQuit` |
-| New: student `leave` with nobody joined, or after being called, removed, or already leaving | `OfficeHours.leave` | `OfficeHoursTest.leaveWithNobodyJoinedThrows`, `leaveTwiceThrowsTheSecondTimeAndLineIsUnchanged`, `leaveAfterBeingCalledThrows`, `leaveAfterTaRemovedYouThrows`; `OfficeHoursControllerTest.studentLeaveWithNobodyJoinedShowsNotInLine`, `studentLeaveAfterBeingCalledShowsNotInLine` |
-| New: a failed join (duplicate or blank name) right before `leave` | `OfficeHours.join` only sets `lastJoined` on success | `OfficeHoursTest.failedJoinsDoNotChangeWhoLeaves` |
-| New: a student calls `removeStudent` to remove someone else | `OfficeHours.removeStudent` | `OfficeHoursTest.removeStudentInStudentModeThrowsAndLineIsUnchanged` |
-| New: TA `leave` with a name that isn't in line | `OfficeHours.removeStudent` | `OfficeHoursTest.removeStudentNotInLineThrowsAndLineIsUnchanged`; `OfficeHoursControllerTest.taLeaveForANameNotInLineShowsMessageAndKeepsRunning` |
-| New: TA `leave` with a null, blank, 10,000-character, or control-character name | `cleanName` (via `removeStudent`) | `OfficeHoursTest.removeStudentRejectsNullBlankLongAndBadCharacters`; `OfficeHoursControllerTest.taLeaveRepromptsOnBadNamesThenWorks` |
-| New: `cancel` at the TA's name prompt | `OfficeHoursController.promptUntilValid` | `OfficeHoursControllerTest.cancelAtTaLeavePromptShowsRemoveMessageNotJoinMessage` |
-| New: end of input at the TA's name prompt | `promptUntilValid` | `OfficeHoursControllerTest.endOfInputDuringTaLeaveIsHandled` |
-| New: `remove(null)`, `remove` on an empty queue, `remove` of a missing entry | `LinkedQueue.remove` | `LinkedQueueTest.removeNullThrowsAndLeavesQueueUnchanged`, `removeOnEmptyReturnsFalse`, `removeNotFoundReturnsFalseAndLeavesQueueUnchanged` |
+| `null` passed to `enqueue` or `remove` | `LinkedQueue` | `LinkedQueueTest.enqueueNullThrowsAndLeavesQueueUnchanged`, `removeNullThrowsAndLeavesQueueUnchanged` |
+| End of input (Ctrl+D) at any prompt | `OfficeHoursController` | `OfficeHoursControllerTest.endOfInputIsQuit`, `endOfInputDuringStudentLeaveIsHandled`, `endOfInputDuringTaLeaveIsHandled`, `cancelOrEndOfInputAtQuickPromptJoinsNobody` |
+| `leave` with someone else's leave code | `OfficeHours.leave` | `OfficeHoursTest.leaveWithSomeoneElsesCodeThrowsAndLineIsUnchanged`; `OfficeHoursControllerTest.studentLeaveWithSomeoneElsesCodeKeepsEveryoneInLine` |
+| `leave` with a name nobody in line has | `OfficeHours.checkInLine` | `OfficeHoursTest.leaveWithANameNotInLineSaysSoBeforeLookingAtTheCode`, `checkInLineAcceptsAnyoneInLineAndRejectsEveryoneElse`; `OfficeHoursControllerTest.unknownNameIsTurnedAwayBeforeTheCodePrompt` |
+| `leave` with a blank code or a badly formed name | `OfficeHours.leave` / `cleanName` | `OfficeHoursTest.leaveRejectsBlankCodesAndBadNames`; `OfficeHoursControllerTest.studentLeaveWithBlankCodeShowsMessage`, `studentLeaveRepromptsBadNamesThenAsksForTheCode` |
+| `leave` after already leaving, being called, or being removed | `OfficeHours.leave` | `OfficeHoursTest.leaveTwiceThrowsTheSecondTimeAndLineIsUnchanged`, `leaveAfterBeingCalledThrows`, `leaveAfterTaRemovedYouThrows`; `OfficeHoursControllerTest.studentLeaveAfterBeingCalledShowsNoMatch` |
+| Rejoining, then using the old leave code | `OfficeHours.join` hands out a new code | `OfficeHoursTest.rejoiningGetsANewCodeAndTheOldOneStopsWorking` |
+| `cancel` at any `leave` prompt | `OfficeHoursController` | `OfficeHoursControllerTest.cancelAtEitherStudentLeavePromptKeepsYouInLine`, `cancelAtTaLeavePromptShowsRemoveMessageNotJoinMessage` |
+| A student calls `removeStudent` | `OfficeHours.removeStudent` | `OfficeHoursTest.removeStudentInStudentModeThrowsAndLineIsUnchanged` |
+| TA removes a name that isn't in line, or a bad name | `OfficeHours.removeStudent` | `OfficeHoursTest.removeStudentNotInLineThrowsAndLineIsUnchanged`, `removeStudentRejectsNullBlankLongAndBadCharacters`; `OfficeHoursControllerTest.taLeaveForANameNotInLineShowsMessageAndKeepsRunning`, `taLeaveRepromptsOnBadNamesThenWorks` |
+| Anything other than y or n at the quick-question prompt | `OfficeHoursController.promptYesNo` | `OfficeHoursControllerTest.quickPromptAcceptsYesNoInAnyCaseAndRepromptsOnAnythingElse` |
+| A student types `move` | Controller skips the prompt; `OfficeHours.moveToRegular` also refuses | `OfficeHoursTest.moveToRegularRejectsStudentModeRegularMissingAndBadNames`; `OfficeHoursControllerTest.studentCannotMoveAndIsNotAskedForAName` |
+| TA moves someone already in the regular line, someone not in line, or a bad name | `OfficeHours.moveToRegular` | `OfficeHoursTest.moveToRegularRejectsStudentModeRegularMissingAndBadNames`; `OfficeHoursControllerTest.moveErrorsAreShownAndNothingChanges` |
+| `remove` on an empty queue or of a missing entry | `LinkedQueue.remove` | `LinkedQueueTest.removeOnEmptyReturnsFalse`, `removeNotFoundReturnsFalseAndLeavesQueueUnchanged` |
 
-## Reflection
+## Changes since D4
 
-### How did the design absorb the change?
-
-Classes `leave` touched, compared with what we predicted in D3:
-
-| Class | Predicted | Actual |
+| Class | What changed | Why |
 |---|---|---|
-| `LinkedQueue` | New `boolean remove(T entry)` with head, tail, only-node, and middle cases | Matched. One 24-line method. |
-| `OfficeHours` | New `void leave(String name)` reusing `cleanName` and the `getPosition` matching | Changed more than predicted. Two methods instead of one: `Ticket leave()` for a student and `Ticket removeStudent(String name)` for the TA. One new field, `lastJoined`, and one new line in `join` to set it. |
-| `OfficeHoursController` | New `leave` case and `doLeave()`, plus a change to `promptUntilValid` for the cancel message | Matched, plus one helper. The `leave` case checks `isTaMode()` and calls `doLeave()` or a new `doRemove()`. `promptUntilValid` gained a third parameter, `String cancelMessage`. The controller now imports `Ticket` so it can put the removed student's name in the message. |
-| `ConsoleView` | One new line in `showHelp` | Two lines: one in the student list and one in the TA list. |
-| `OfficeHoursView`, `Ticket`, `ProjectRunner`, `EmptyQueueException`, `AlreadyInLineException` | Should not change | None changed. |
-| Existing methods (`enqueue`, `dequeue`, `peek`, `toArray`, `join`, `callNext`, `peekNext`, `getPosition`, `cleanName`, `getLine`) | Should not change | All unchanged except `join`, which now records the ticket it just created. |
+| `Ticket` | New `leaveCode` (package-private getter) and `quick` fields, and a package-private `asRegular()` copy for `move` | The view gets `Ticket`s from the line display, so it must never be able to read a leave code. Tickets stay immutable, so moving one makes a copy. |
+| `JoinReceipt` (new) | Holds the position, the leave code, and which line | `join` has to hand the code back exactly once, to the student who just joined. A plain `int` couldn't carry it. |
+| `AlreadyInLineException` | Carries which line the existing spot is in | "You're already #1" is ambiguous with two lines. |
+| `OfficeHours` | `lastJoined` removed. `leave(name, code)`, `checkInLine`, `moveToRegular`, and a second queue added. `getLine()` became `getQuickLine()` and `getRegularLine()`. A constructor that takes a `Random` was added for tests. | The `lastJoined` bug, then the stretch goal. |
+| `OfficeHoursView` / `ConsoleView` | `showJoined`, `showAlreadyInLine`, and `showLine` gained a line parameter. New `showIntro()`. | Two lines to display, and the program now explains itself at startup. |
+| `OfficeHoursController` | Leave-code prompt, name check before the code, quick-question prompt, `move` command, intro and help at startup | Console-side input for the new features. |
+| `LinkedQueue`, `EmptyQueueException`, `ProjectRunner` | Unchanged | Two `LinkedQueue`s needed no new queue operations. |
 
-The class-level prediction held: every class we said would stay the same did. The method-level prediction missed in one place, and the reason is the biggest surprise of this deliverable.
+What the D4 bug showed: the D4 design put "who is typing" in a single model field. A one-slot memory can't represent a line of people, and the old tests only ever had the most recent joiner leave, so they never caught it. The leave code moves identity onto each ticket, where it belongs.
 
-1. Asking for a name made `leave` unsafe. Our first build of `leave` matched the D3 prediction exactly: type `leave`, type a name, and that ticket comes out. Running it, we saw that any student at the shared keyboard could remove any other student by typing their name. So we split it. In student mode `leave` asks for nothing and removes "you", meaning the student from the most recent successful join at this keyboard. In TA mode it asks for a name, and the model refuses a by-name removal outside TA mode. That needed something the D3 design didn't have: the model has to remember who joined last. That's why `join` changed and `OfficeHours` gained a field.
-2. `remove` matches by identity, and that only works because of how `getLine()` was written. `Ticket` doesn't override `equals`, so `remove(ticket)` falls back to `==`. For us that is the right rule, since two tickets with the same name and topic would still be two different spots in line. Student `leave` passes the exact object `join` created. TA `removeStudent` takes its ticket from `getLine()`, which copies the array but hands back the same `Ticket` objects that sit in the queue. If someone later "hardens" `getLine()` to copy each ticket too, `removeStudent` would find nothing, and `OfficeHoursTest.removeStudentFromMiddleMovesLaterStudentsUp` would fail.
-3. Removal interacts with the 50-ticket cap. A full line has room again after someone leaves. We hadn't thought about that in D3 and added `fullLineHasRoomAgainAfterARemoval`.
-4. An old test constrained the help wording. `ConsoleViewTest.helpShowsTaCommandsOnlyInTaMode` checks that student help never contains the word "next", so the student help line for `leave` couldn't mention it. That test is coupled to exact wording, which is fragile.
+## Known limits
 
-### Did the change cross the model/view line?
-
-No. `OfficeHoursView` has the same ten methods it had in D3, and `ConsoleView` imports nothing new. The view learned nothing about the model: `leave` reports success with the existing `showInfo` and failure with the existing `showError`, and the line it displays afterward is the same `Ticket[]` from `getLine()`. `ConsoleViewTest.showLineAfterARemovalRenumbersFromWhatItIsGiven` checks that the view renumbers correctly because it numbers whatever array it receives.
-
-The "who joined last" state lives in the model. We considered keeping it in the controller, since only the console has a shared keyboard. We put it in `OfficeHours` because the rule "a student may only remove their own ticket" is a rule of the system. A GUI controller would need the same rule, and keeping it in the model means it is enforced once and tested without any view, like the TA checks from D2.
-
-Two small ripples did reach outside the model and controller:
-
-- The help text lives in `ConsoleView`, so every new command has to edit the view, even one that is purely model logic. Here the view got two lines of text, and "add a command" still touches three layers.
-- "You're not in line.", "That student isn't in line.", and "Only the TA can remove a student by name." are more user-facing sentences living in the model, the same issue we flagged in D3 for "Line is full." and the TA messages.
-
-### What changed from the D3 plan?
-
-- Behavior and signatures: D3 planned `void leave(String name)`, open to anyone. We shipped `Ticket leave()` for students and `Ticket removeStudent(String name)` for the TA, for the reason in surprise 1. Both return the removed `Ticket` so the controller can say whose ticket came out. `remove(T)` is exactly as written in D3. For `promptUntilValid` we picked the "cancel message as a parameter" option over writing a second variant, because one loop is easier to keep correct than two.
-- Open design question: decided. D3 asked whether `leave` should accept any name or whether the TA should get a separate removal. Students can only remove themselves, and only the TA removes by name.
-- Validation: as planned, the by-name path reuses `cleanName`, so bad names fail with the same messages as `join`. From the console the controller re-prompts before the model ever sees a bad name. The model check still matters for any future view, and the model tests cover it directly. Student `leave` takes no input, so its only bad cases are states: nobody joined here, or that student is already gone.
-- Tests: we wrote everything on the D3 list, adjusted for the split, and added more. The additions are order checks after interleaved operations (`orderHoldsAfterInterleavedEnqueuesAndDequeues`, `drainingToEmptyMidSequenceThenRefillingKeepsOrder`, `orderHoldsWhenRemoveIsInterleavedWithEnqueueAndDequeue`, `orderHoldsAcrossInterleavedJoinsCallsAndRemovals`), the full-line case above, failed joins not changing who leaves, the TA no-show case, a 10,000-character name at the TA prompt, and first-match-only for `remove` with duplicates. The suite went from 56 tests to 97. The interleaved tests came from the assignment's GenAI tip: we asked for candidate Queue tests and kept the ones that test the FIFO contract.
-- Not done from the D3 plan: the lab walkthrough on a real terminal, the PIN-masking check, and the `ConsoleView` polish that was supposed to follow from that walkthrough. The wait-time estimate was conditional on `leave` finishing early, and we haven't started it.
-
-### What doesn't work yet?
-
-- No failing tests and no known crash on the MVP path or either `leave` path.
-- Only the most recent joiner can leave on their own. If Ann joins and then Ben joins at the same keyboard, Ann can't remove herself anymore. She has to ask the TA. This follows from the console having no logins.
-- Identity is still unverified. Whoever sits down right after Ben joined can type `leave` and remove Ben. The window is much smaller than before (only the last join, and only until someone else joins), but it isn't zero.
-- PIN masking in a real terminal hasn't been checked. Our tests only exercise the fallback path, where the PIN is echoed.
-- We haven't run the program on a lab machine.
-- `ProjectRunner` and `System.console()` behavior have no tests. `ProjectRunner` has no logic, and we ran it by hand with piped input.
+- Leave codes are 4 digits, so someone could guess another student's code. That's unlikely at a shared console, and there are no logins to do better.
+- Everyone can see every name in line. That's by design: the line display is public.
+- The default demo PIN (2114) matches the course number. For real use, pass a different PIN to `ProjectRunner`.
+- PIN and leave-code masking only works in a real terminal. Eclipse's console echoes them.
 - Names allow only letters, spaces, hyphens, and apostrophes, so "Jean-Luc 2nd" is rejected.
-- Wait-time estimates and the GUI are not built.
+- `ProjectRunner` and the `System.console()` path have no tests. `ProjectRunner` has no logic, and we ran it by hand with piped input.
 
-### What design change would make the next feature cheaper?
+## The 3-minute demo
 
-Our next feature is the wait-time estimate (`wait` shows how long until you're called). As the code stands, it would touch `OfficeHours` (new state and logic), `OfficeHoursController` (new case), and `ConsoleView` (new help line). One change would make it and every later command cheaper: move the command list out of `ConsoleView` and into the controller. The controller would keep each command's name and one-line description in a single table, and `showHelp` would take that list (for example `showHelp(String[] lines)`) and print it. That costs one `OfficeHoursView` signature change, once. After it, adding `wait` would touch only the model and the controller, and the help text could never drift out of sync with the commands the controller actually accepts. `wait` would also reuse `lastJoined`, so "how long until I'm called" works without asking the student for their name.
-
-## Next Steps
-
-### What is left for the final build, in order
-
-1. Run the full walkthrough, including both versions of `leave`, on a real terminal in lab. Check PIN masking. (Gavin runs it, everyone watches.)
-2. Fix whatever step 1 turns up. (Owner of the affected class.)
-3. Move the command list into the controller and change `showHelp` to print the list it is given, as described above. (Gavin for the controller, Jai for the view interface and `ConsoleView`, Jai updates `ConsoleViewTest`.)
-4. Build the wait-time estimate: `OfficeHours` records the time of each `callNext` through the injected `Clock` and estimates the last joiner's wait from their position and the average time between calls. Tests use `Clock.fixed` and `Clock.offset`, so nothing has to sleep. (Vishnu for the model and its tests, Gavin for the `wait` command and controller test.)
-5. Polish `ConsoleView` output based on step 1. (Jai)
-6. Rehearse the demo below with a timer, at least twice. (All; Luke keeps time.)
-7. Cross-review: each person reads another person's class and tests. Gavin does the final merge.
-
-### Stretch goals
-
-- Done: leave the line (the change feature), including a TA-only removal by name.
-- Committing to: the wait-time estimate. The `Clock` has been injected since D2, so it is testable without waiting, and step 3 keeps it from touching the view.
-- Dropping: the GUI. The design still allows it (a GUI would replace `ConsoleView` and `OfficeHoursController` and leave the model alone), but we won't build it.
-- Dropping: the quick-question lane. It needs a second queue, a routing rule, and alternation logic in `callNext`, which is a second change feature's worth of work.
-
-### The 3-minute demo
+Leave codes are random, so the person at the keyboard reads each code off the screen when it's needed.
 
 | Time | What we show | Commands |
 |---|---|---|
-| 0:00 to 0:15 | Start `ProjectRunner`, show the welcome and help (note `leave` in the list) | `help` |
-| 0:15 to 0:50 | Three students join (Ann, Ben, Cy). Bad input on the way: a blank name, `Ann123`, and a duplicate `ann` that answers "You're already #1." | `join` ×4 |
-| 0:50 to 1:00 | Show the line | `line` |
-| 1:00 to 1:25 | New feature, student side: Cy types `leave` with no name and is removed. A second `leave` shows "You're not in line." | `leave`, `line`, `leave` |
-| 1:25 to 1:35 | A student tries to skip ahead | `next` |
-| 1:35 to 2:20 | New feature, TA side: wrong PIN, right PIN, `peek`, then `leave` asks for a name and the TA removes Ann as a no-show. `next` calls Ben. | `ta`, `ta`, `peek`, `leave`, `next` |
-| 2:20 to 2:30 | `next` on the empty line, then quit | `next`, `quit` |
-| 2:30 to 2:45 | Run `src/test/java` in Eclipse and show 97 green tests | |
-| 2:45 to 3:00 | Buffer for questions or a slow keyboard | |
-
-### Who does what
-
-| Item | Owner |
-|---|---|
-| Lab walkthrough on a real terminal, PIN masking check | Gavin (all attend) |
-| Fixes from the walkthrough | Owner of each affected class |
-| Command table in the controller | Gavin |
-| `showHelp` signature change, `ConsoleView` and `ConsoleViewTest` updates, output polish | Jai |
-| Wait-time estimate in `OfficeHours` + `OfficeHoursTest` cases | Vishnu |
-| `wait` command + controller test | Gavin |
-| `LinkedQueue` review and any queue changes the estimate needs | Luke |
-| Demo timing and rehearsal | Luke (all present) |
-| Final merge | Gavin |
-| Final README (one reflection section each) | All |
+| 0:00 to 0:15 | Start `ProjectRunner`. The intro and command list print on their own. | |
+| 0:15 to 0:55 | Ann (regular), Ben (quick, typing `maybe` first to show the y/n re-prompt), Cy (regular), Dee (quick). Bad input on the way: a blank name, `Ann123`, and a duplicate `ann` that answers "You're already #1 in the regular line." | `join` ×5 |
+| 0:55 to 1:05 | Show both lines | `line` |
+| 1:05 to 1:35 | Change feature: `leave` as `asdf` is turned away, Cy tries the wrong code, then leaves with the right one | `leave` ×3, `line` |
+| 1:35 to 1:45 | A student tries to skip ahead | `next` |
+| 1:45 to 2:25 | TA: wrong PIN, right PIN, `peek` shows Ben `[quick question]`, `move` Dee to the regular line, then `next` ×3 calls Ben, Ann, Dee (alternating while both lines have students) | `ta`, `ta`, `peek`, `move`, `next` ×3 |
+| 2:25 to 2:35 | `next` on the empty line, then quit | `next`, `quit` |
+| 2:35 to 2:50 | Run `src/test/java` in Eclipse and show 137 green tests | |
+| 2:50 to 3:00 | Buffer | |
 
 ## Attribution
 
@@ -214,21 +195,33 @@ Owners come from the Division of Work in our specification and the D3 Next Steps
 
 | File | Who | How |
 |---|---|---|
-| `LinkedQueue.java` | Luke | D3: GenAI-assisted first draft, Luke reviewed/revised. D4: `remove` GenAI-assisted, Luke reviewed and tested the four unlink cases. |
-| `EmptyQueueException.java` | Luke | GenAI-assisted; Luke reviewed/revised. Unchanged in D4. |
-| `AlreadyInLineException.java` | Vishnu | GenAI-assisted; Vishnu reviewed/revised. Unchanged in D4. |
-| `Ticket.java` | Vishnu | GenAI-assisted; Vishnu reviewed/revised. Unchanged in D4. |
-| `OfficeHours.java` | Vishnu | D3: GenAI-assisted first draft, Vishnu reviewed/revised. D4: `leave`, `removeStudent`, and `lastJoined` GenAI-assisted; Vishnu chose the student/TA split, reviewed, and tested. |
-| `OfficeHoursView.java` | Jai | GenAI-assisted; Jai reviewed/revised. Unchanged in D4. |
-| `ConsoleView.java` | Jai | GenAI-assisted; Jai reviewed/revised. D4: two `leave` help lines, Jai reviewed. |
-| `OfficeHoursController.java` | Gavin, Vishnu | GenAI-assisted; Gavin, Vishnu reviewed/revised. D4: `leave` case, `doLeave`, `doRemove`, and the `cancelMessage` parameter GenAI-assisted, Gavin reviewed/tested. |
-| `ProjectRunner.java` | Gavin | GenAI-assisted; Gavin reviewed/revised. Unchanged in D4. |
-| `LinkedQueueTest.java` | Luke | GenAI-assisted from the spec's test plan; Luke reviewed/revised. D4: `remove` and interleaved-order tests GenAI-assisted, Luke reviewed. |
-| `OfficeHoursTest.java` | Vishnu | GenAI-assisted from the spec's test plan; Vishnu reviewed/revised. D4: 18 `leave` and `removeStudent` tests GenAI-assisted, Vishnu reviewed. |
-| `ConsoleViewTest.java` | Jai | GenAI-assisted; Jai reviewed/revised. D4: two help/line tests GenAI-assisted, Jai reviewed. |
-| `OfficeHoursControllerTest.java` | Gavin, Vishnu | GenAI-assisted; Gavin, Vishnu reviewed/revised. D4: ten `leave` tests GenAI-assisted, Gavin reviewed. |
-| `README.md` | All | GenAI-assisted draft; team reviewed/revised. |
+| `LinkedQueue.java` | Luke | D3: GenAI-assisted first draft, Luke reviewed/revised. D4: `remove` GenAI-assisted, Luke reviewed and tested the four unlink cases. Unchanged in D5. |
+| `EmptyQueueException.java` | Luke | GenAI-assisted; Luke reviewed/revised. Unchanged since D3. |
+| `AlreadyInLineException.java` | Vishnu | GenAI-assisted; Vishnu reviewed/revised. D5: line flag GenAI-assisted (Claude), Vishnu reviewed. |
+| `Ticket.java` | Vishnu | GenAI-assisted; Vishnu reviewed/revised. D5: leave code, quick flag, and `asRegular` GenAI-assisted (Claude), Vishnu reviewed. |
+| `JoinReceipt.java` | Vishnu | New in D5. GenAI-assisted (Claude), Vishnu reviewed. |
+| `OfficeHours.java` | Vishnu | D3: GenAI-assisted first draft, Vishnu reviewed/revised. D4: `leave`, `removeStudent`, and `lastJoined` GenAI-assisted; Vishnu chose the student/TA split, reviewed, and tested. D5: found the `lastJoined` bug, chose the leave-code fix and the quick-question design (join prompt, 1:1 alternation, two lists, TA move); code GenAI-assisted (Claude), Vishnu reviewed and tested. |
+| `OfficeHoursView.java` | Jai, Vishnu | GenAI-assisted; Jai reviewed/revised. D5: line parameters and `showIntro` GenAI-assisted (Claude), Vishnu reviewed. |
+| `ConsoleView.java` | Jai, Vishnu | GenAI-assisted; Jai reviewed/revised. D4: two `leave` help lines, Jai reviewed. D5: two-list display, quick tag, help lines, and intro text GenAI-assisted (Claude); Vishnu picked the intro wording and reviewed. |
+| `OfficeHoursController.java` | Gavin, Vishnu | GenAI-assisted; Gavin, Vishnu reviewed/revised. D4: `leave` case, `doLeave`, `doRemove`, and the `cancelMessage` parameter GenAI-assisted, Gavin reviewed/tested. D5: leave-code prompt, name-first check, `promptYesNo`, `doMove`, and startup help GenAI-assisted (Claude), Vishnu reviewed. |
+| `ProjectRunner.java` | Gavin | GenAI-assisted; Gavin reviewed/revised. Unchanged since D3. |
+| `LinkedQueueTest.java` | Luke | GenAI-assisted from the spec's test plan; Luke reviewed/revised. D4: `remove` and interleaved-order tests GenAI-assisted, Luke reviewed. Unchanged in D5. |
+| `OfficeHoursTest.java` | Vishnu | GenAI-assisted from the spec's test plan; Vishnu reviewed/revised. D4: 18 `leave` and `removeStudent` tests GenAI-assisted, Vishnu reviewed. D5: leave-code and quick-line tests (60 total) GenAI-assisted (Claude), Vishnu reviewed. |
+| `ConsoleViewTest.java` | Jai, Vishnu | GenAI-assisted; Jai reviewed/revised. D4: two help/line tests GenAI-assisted, Jai reviewed. D5: two-list, quick tag, and intro tests GenAI-assisted (Claude), Vishnu reviewed. |
+| `OfficeHoursControllerTest.java` | Gavin, Vishnu | GenAI-assisted; Gavin, Vishnu reviewed/revised. D4: ten `leave` tests GenAI-assisted, Gavin reviewed. D5: leave-code, quick-line, `move`, and startup tests GenAI-assisted (Claude), Vishnu reviewed. |
+| `CountingRandom.java` (test helper) | Vishnu | New in D5. GenAI-assisted (Claude), Vishnu reviewed. |
+| `README.md` | All | GenAI-assisted draft; team reviewed/revised. D5 rewrite drafted by Claude from the code, Vishnu reviewed. |
 
-### GenAI note
+### GenAI note (since D4)
 
-We used Claude for this deliverable. We gave it our D2 specification, our D3 code and README, and the D4 instructions, and asked it to implement the `leave` feature as predicted in our D3 Next Steps. It wrote `LinkedQueue.remove`, the first version of `OfficeHours.leave`, the controller changes, and the help line. After seeing that a by-name `leave` let any student remove anyone, we asked it to split the feature: student `leave` with no prompt, and a name prompt only in TA mode. It then wrote `lastJoined`, the new `leave()`, `removeStudent`, and the matching controller and help changes. It wrote the 41 new tests, compiled everything, and ran the four test classes. It couldn't download JUnit in its environment, so it ran them with a small stand-in runner and checked that runner by deliberately breaking the tail-pointer line in `remove` (eight tests failed, as they should). We then ran the suite under real JUnit 5 in Eclipse. It also ran `ProjectRunner` with piped input through join, student leave, line, TA mode, TA leave, and quit. Following the assignment's tip, we asked it for candidate Queue tests (dequeue and peek on empty, order after interleaved enqueues) and kept the ones that check the FIFO contract rather than the current output text. It drafted this README, including the prediction-versus-actual comparison, which we checked against the diff. Claude couldn't run the program on a real terminal or a lab machine, and those are still on our list.
+We used Claude for all of the D5 code changes. It worked directly in our project folder, so it read the actual code instead of a description of it.
+
+1. Bug fix. Vishnu reported the bug in his own words: "students are unable to leave the current queue if someone else joins after them (eg you have students A, B and C join. B is unable to leave without a TA removing them unless C leaves)." Claude read `OfficeHours` and traced it to `lastJoined`, a single field standing in for "whoever is typing." It proposed asking for a name and pointed out the cost: any student could then remove anyone, the exact problem we split `leave` over in D4. It suggested a per-student leave code as the fix for that, and Vishnu chose the leave code.
+2. Follow-up. After trying it, Vishnu asked for an unknown name to be turned away before the code prompt. Claude added `checkInLine` to the model so the rule stays in one place.
+3. Rubric check. We gave Claude the D5 instructions and rubric and asked whether the code met them. It found that we had no stretch goal beyond the D4 feature, plus a stale README.
+4. Stretch goal. We asked for the quick-question line and told Claude to ask clarifying questions first. It asked how students pick the line, what order the TA calls in, how to display the two lines, and which extras to add. Vishnu chose the join prompt, 1:1 alternation, two labeled lists, and the TA `move` command. Claude made the smaller calls (quick first when both lines have students, `move` only goes quick to regular) and listed them for review.
+5. Startup intro. Claude drafted two versions of the intro text and Vishnu picked the short one.
+
+Claude wrote the tests for each change (the suite went from 97 to 137). It couldn't download JUnit in its environment, so it ran the suite with a small stand-in runner. To check that the alternation tests actually test something, it broke the alternation rule on purpose, and 3 tests failed as they should. We then ran all 137 under JUnit 5 in Eclipse. Claude also ran `ProjectRunner` with piped input through joins in both lines, a duplicate, a bad y/n answer, the line display, TA mode, `move`, and `next`, and it drafted this README from the final code.
+
+What went well: because Claude read the real code, it found the root cause on the first pass, and asking it to question us before building kept the design decisions ours. What went poorly: it can't run a real terminal, so PIN and leave-code masking still have to be checked by hand, and its first test run used a stand-in for JUnit until we ran the suite in Eclipse.

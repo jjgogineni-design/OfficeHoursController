@@ -15,14 +15,17 @@ public interface OfficeHoursView {
     /** Like readLine, but hides what is typed when a real console exists. */
     String readSecret(String prompt);
 
-    /** Shows "You're #N in line." */
-    void showJoined(int position);
+    /** Shows "You're #N in the quick/regular line." and the private leave code. */
+    void showJoined(int position, boolean quick, String leaveCode);
 
-    /** Shows "You're already #N." */
-    void showAlreadyInLine(int position);
+    /** Shows "You're already #N in the quick/regular line." */
+    void showAlreadyInLine(int position, boolean quick);
 
-    /** Shows a numbered list, or "No one is waiting." when empty. */
-    void showLine(Ticket[] line);
+    /**
+     * Shows both lines as labeled, numbered lists, or "No one is waiting."
+     * when both are empty.
+     */
+    void showLine(Ticket[] quickLine, Ticket[] regularLine);
 
     /** Shows who is up next (peek). */
     void showNextUp(Ticket ticket);
@@ -35,6 +38,12 @@ public interface OfficeHoursView {
 
     /** Prints an informational message. */
     void showInfo(String message);
+
+    /**
+     * Shows the welcome and a short explanation of how the line works.
+     * The controller shows this once at startup, right before the help list.
+     */
+    void showIntro();
 
     /** Lists commands; adds peek, next, and student when taMode is true. */
     void showHelp(boolean taMode);

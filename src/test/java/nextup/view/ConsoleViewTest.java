@@ -30,7 +30,7 @@ class ConsoleViewTest {
         OfficeHours oh = new OfficeHours("1", Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         oh.join("Ann", "recursion question");
         oh.join("Ben", "linked lists");
-        return oh.getLine();
+        return oh.getRegularLine();
     }
 
     @Test
@@ -57,18 +57,41 @@ class ConsoleViewTest {
     @Test
     void positionMessages() {
         ConsoleView v = viewWith("");
-        v.showJoined(4);
-        v.showAlreadyInLine(3);
-        assertEquals("You're #4 in line.\nYou're already #3.\n", printed());
+        v.showJoined(4, false, "0042");
+        v.showJoined(2, true, "1234");
+        v.showAlreadyInLine(3, false);
+        v.showAlreadyInLine(1, true);
+        assertEquals("You're #4 in the regular line.\n"
+                + "Your leave code is 0042. Keep it to yourself. You'll need it to leave the line.\n"
+                + "You're #2 in the quick line.\n"
+                + "Your leave code is 1234. Keep it to yourself. You'll need it to leave the line.\n"
+                + "You're already #3 in the regular line.\n"
+                + "You're already #1 in the quick line.\n", printed());
     }
 
     @Test
     void showLineNumbersEntriesOrSaysEmpty() {
         ConsoleView v = viewWith("");
-        v.showLine(new Ticket[0]);
-        v.showLine(tickets());
-        assertEquals("No one is waiting.\n1. Ann (recursion question)\n2. Ben (linked lists)\n",
+        v.showLine(new Ticket[0], new Ticket[0]);
+        v.showLine(new Ticket[0], tickets());
+        assertEquals("No one is waiting.\n"
+                + "Quick questions:\n(none)\n"
+                + "Regular questions:\n1. Ann (recursion question)\n2. Ben (linked lists)\n",
                 printed());
+    }
+
+    @Test
+    void showLineNumbersEachLineFromOneAndTagsCalledQuickQuestions() {
+        OfficeHours oh = new OfficeHours("1", Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+        oh.join("Ann", "a", false);
+        oh.join("Ben", "b", true);
+        oh.join("Cy", "c", true);
+        ConsoleView v = viewWith("");
+        v.showLine(oh.getQuickLine(), oh.getRegularLine());
+        v.showCalled(oh.getQuickLine()[0]);
+        assertEquals("Quick questions:\n1. Ben (b)\n2. Cy (c)\n"
+                + "Regular questions:\n1. Ann (a)\n"
+                + "Next up: Ben (b) [quick question]\n", printed());
     }
 
     @Test
@@ -79,6 +102,19 @@ class ConsoleViewTest {
         v.showCalled(t);
         assertEquals("Up next: Ann (recursion question)\nNext up: Ann (recursion question)\n",
                 printed());
+    }
+
+    @Test
+    void introExplainsTheLinesAndTheLeaveCode() {
+        ConsoleView v = viewWith("");
+        v.showIntro();
+        String text = printed();
+        assertTrue(text.startsWith("Welcome to Next Up, the CS 2114 office hours line.\n\nHow it works:\n"));
+        assertTrue(text.contains("quick line"));
+        assertTrue(text.contains("regular line"));
+        assertTrue(text.contains("takes turns"));
+        assertTrue(text.contains("4-digit leave code"));
+        assertTrue(text.contains("- TAs: type ta and enter your PIN to call students.\n\n"));
     }
 
     @Test
@@ -112,8 +148,9 @@ class ConsoleViewTest {
         oh.enterTaMode("1");
         oh.removeStudent("Ben");
         ConsoleView v = viewWith("");
-        v.showLine(oh.getLine());
-        assertEquals("1. Ann (a)\n2. Cy (c)\n", printed());
+        v.showLine(oh.getQuickLine(), oh.getRegularLine());
+        assertEquals("Quick questions:\n(none)\nRegular questions:\n1. Ann (a)\n2. Cy (c)\n",
+                printed());
     }
 
     @Test
